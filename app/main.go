@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -61,7 +60,7 @@ func main() {
 		}
 
 		latestResponse := resp.Choices[len(resp.Choices)-1].Message
-		messages = append(messages,latestResponse.ToParam())
+		messages = append(messages, latestResponse.ToParam())
 
 		if latestResponse.ToolCalls == nil {
 			// If no tool call, then output the response and break
