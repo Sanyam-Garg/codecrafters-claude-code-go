@@ -2,7 +2,6 @@ package tools
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 
 	"github.com/openai/openai-go/v3"
@@ -40,7 +39,7 @@ func ExecuteReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai
 	}
 	return openai.ChatCompletionMessageParamUnion{
 		OfTool: &openai.ChatCompletionToolMessageParam{
-			Role: "tool",
+			Role:       "tool",
 			ToolCallID: toolCall.ID,
 			Content: openai.ChatCompletionToolMessageParamContentUnion{
 				OfString: openai.String(string(content)),
