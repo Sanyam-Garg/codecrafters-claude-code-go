@@ -2,7 +2,9 @@ package tools
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
@@ -28,14 +30,21 @@ var ReadTool = openai.ChatCompletionToolUnionParam{
 }
 
 func ExecuteReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai.ChatCompletionMessageParamUnion, error) {
-	var parsedArgs map[string]string
-	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &parsedArgs)
+	parsedArgs, err := parseToolArgs(toolCall)
 	if err != nil {
 		return openai.ChatCompletionMessageParamUnion{}, err
 	}
 	content, err := os.ReadFile(parsedArgs["file_path"])
 	if err != nil {
-		return openai.ChatCompletionMessageParamUnion{}, err
+		return openai.ChatCompletionMessageParamUnion{
+			OfTool: &openai.ChatCompletionToolMessageParam{
+				Role:       "tool",
+				ToolCallID: toolCall.ID,
+				Content: openai.ChatCompletionToolMessageParamContentUnion{
+					OfString: openai.String(fmt.Sprintf("error reading file: %v", err)),
+				},
+			},
+		}, nil
 	}
 	return openai.ChatCompletionMessageParamUnion{
 		OfTool: &openai.ChatCompletionToolMessageParam{
@@ -72,14 +81,21 @@ var WriteTool = openai.ChatCompletionToolUnionParam{
 }
 
 func ExecuteWriteTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai.ChatCompletionMessageParamUnion, error) {
-	var parsedArgs map[string]string
-	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &parsedArgs)
+	parsedArgs, err := parseToolArgs(toolCall)
 	if err != nil {
 		return openai.ChatCompletionMessageParamUnion{}, err
 	}
 	err = os.WriteFile(parsedArgs["file_path"], []byte(parsedArgs["content"]), 0644)
 	if err != nil {
-		return openai.ChatCompletionMessageParamUnion{}, err
+		return openai.ChatCompletionMessageParamUnion{
+			OfTool: &openai.ChatCompletionToolMessageParam{
+				Role:       "tool",
+				ToolCallID: toolCall.ID,
+				Content: openai.ChatCompletionToolMessageParamContentUnion{
+					OfString: openai.String(fmt.Sprintf("error writing to file: %v", err)),
+				},
+			},
+		}, nil
 	}
 	return openai.ChatCompletionMessageParamUnion{
 		OfTool: &openai.ChatCompletionToolMessageParam{
@@ -90,4 +106,64 @@ func ExecuteWriteTool(toolCall openai.ChatCompletionMessageToolCallUnion) (opena
 			},
 		},
 	}, nil
+}
+
+var BashTool = openai.ChatCompletionToolUnionParam{
+	OfFunction: &openai.ChatCompletionFunctionToolParam{
+		Function: shared.FunctionDefinitionParam{
+			Name:        "bash",
+			Description: openai.String("Run a bash command"),
+			Parameters: openai.FunctionParameters{
+				"type": "object",
+				"properties": map[string]any{
+					"command": map[string]any{
+						"type":        "string",
+						"description": "The command to run",
+					},
+				},
+				"required": []string{"command"},
+			},
+		},
+	},
+}
+
+func ExecuteBashTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai.ChatCompletionMessageParamUnion, error) {
+	parsedArgs, err := parseToolArgs(toolCall)
+	if err != nil {
+		return openai.ChatCompletionMessageParamUnion{}, err
+	}
+
+	cmd := exec.Command("sh", "-c", parsedArgs["command"])
+	output, err := cmd.CombinedOutput()
+
+	if err != nil {
+		return openai.ChatCompletionMessageParamUnion{
+			OfTool: &openai.ChatCompletionToolMessageParam{
+				Role:       "tool",
+				ToolCallID: toolCall.ID,
+				Content: openai.ChatCompletionToolMessageParamContentUnion{
+					OfString: openai.String(fmt.Sprintf("error executing command: %v", err)),
+				},
+			},
+		}, nil
+	}
+
+	return openai.ChatCompletionMessageParamUnion{
+		OfTool: &openai.ChatCompletionToolMessageParam{
+			Role:       "tool",
+			ToolCallID: toolCall.ID,
+			Content: openai.ChatCompletionToolMessageParamContentUnion{
+				OfString: openai.String(string(output)),
+			},
+		},
+	}, nil
+}
+
+func parseToolArgs(toolCall openai.ChatCompletionMessageToolCallUnion) (map[string]string, error) {
+	var parsedArgs map[string]string
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &parsedArgs)
+	if err != nil {
+		return nil, err
+	}
+	return parsedArgs, nil
 }

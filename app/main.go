@@ -49,6 +49,7 @@ func main() {
 				Tools: []openai.ChatCompletionToolUnionParam{
 					tools.ReadTool,
 					tools.WriteTool,
+					tools.BashTool,
 				},
 			},
 		)
@@ -83,6 +84,13 @@ func main() {
 						toolMessage, err := tools.ExecuteWriteTool(toolCall)
 						if err != nil {
 							fmt.Fprintf(os.Stderr, "error while writing file: %v\n", err)
+							os.Exit(1)
+						}
+						messages = append(messages, toolMessage)
+					} else if functionName == tools.BashTool.GetFunction().Name {
+						toolMessage, err := tools.ExecuteBashTool(toolCall)
+						if err != nil {
+							fmt.Fprintf(os.Stderr, "error while executing bash command: %v\n", err)
 							os.Exit(1)
 						}
 						messages = append(messages, toolMessage)
