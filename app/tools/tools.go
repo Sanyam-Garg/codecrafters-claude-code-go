@@ -47,3 +47,47 @@ func ExecuteReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai
 		},
 	}, nil
 }
+
+var WriteTool = openai.ChatCompletionToolUnionParam{
+	OfFunction: &openai.ChatCompletionFunctionToolParam{
+		Function: shared.FunctionDefinitionParam{
+			Name:        "write_file",
+			Description: openai.String("Write content to a file"),
+			Parameters: openai.FunctionParameters{
+				"type": "object",
+				"properties": map[string]any{
+					"file_path": map[string]any{
+						"type":        "string",
+						"description": "The path to the file to write to",
+					},
+					"content": map[string]any{
+						"type":        "string",
+						"description": "The content to write to the file",
+					},
+				},
+				"required": []string{"file_path", "content"},
+			},
+		},
+	},
+}
+
+func ExecuteWriteTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai.ChatCompletionMessageParamUnion, error) {
+	var parsedArgs map[string]string
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &parsedArgs)
+	if err != nil {
+		return openai.ChatCompletionMessageParamUnion{}, err
+	}
+	err = os.WriteFile(parsedArgs["file_path"], []byte(parsedArgs["content"]), 0644)
+	if err != nil {
+		return openai.ChatCompletionMessageParamUnion{}, err
+	}
+	return openai.ChatCompletionMessageParamUnion{
+		OfTool: &openai.ChatCompletionToolMessageParam{
+			Role:       "tool",
+			ToolCallID: toolCall.ID,
+			Content: openai.ChatCompletionToolMessageParamContentUnion{
+				OfString: openai.String("Successfully wrote to file"),
+			},
+		},
+	}, nil
+}
