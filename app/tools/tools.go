@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 
 	"github.com/openai/openai-go/v3"
@@ -26,10 +28,23 @@ var ReadTool = openai.ChatCompletionToolUnionParam{
 	},
 }
 
-func ExecuteReadTool(filepath string) ([]byte, error) {
-	content, err := os.ReadFile(filepath)
+func ExecuteReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (openai.ChatCompletionMessageParamUnion, error) {
+	var parsedArgs map[string]string
+	err := json.Unmarshal([]byte(toolCall.Function.Arguments), &parsedArgs)
 	if err != nil {
-		return nil, err
+		return openai.ChatCompletionMessageParamUnion{}, err
 	}
-	return content, nil
+	content, err := os.ReadFile(parsedArgs["file_path"])
+	if err != nil {
+		return openai.ChatCompletionMessageParamUnion{}, err
+	}
+	return openai.ChatCompletionMessageParamUnion{
+		OfTool: &openai.ChatCompletionToolMessageParam{
+			Role: "tool",
+			ToolCallID: toolCall.ID,
+			Content: openai.ChatCompletionToolMessageParamContentUnion{
+				OfString: openai.String(string(content)),
+			},
+		},
+	}, nil
 }

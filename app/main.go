@@ -32,56 +32,56 @@ func main() {
 	}
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
-	resp, err := client.Chat.Completions.New(context.Background(),
-		openai.ChatCompletionNewParams{
-			Model: "anthropic/claude-haiku-4.5",
-			Messages: []openai.ChatCompletionMessageParamUnion{
-				{
-					OfUser: &openai.ChatCompletionUserMessageParam{
-						Content: openai.ChatCompletionUserMessageParamContentUnion{
-							OfString: openai.String(prompt),
-						},
-					},
+	messages := []openai.ChatCompletionMessageParamUnion{
+		{
+			OfUser: &openai.ChatCompletionUserMessageParam{
+				Content: openai.ChatCompletionUserMessageParamContentUnion{
+					OfString: openai.String(prompt),
 				},
 			},
-			Tools: []openai.ChatCompletionToolUnionParam{
-				tools.ReadTool,
-			},
 		},
-	)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-	if len(resp.Choices) == 0 {
-		panic("No choices in response")
 	}
 
-	// Get the first choice, extract the tool call, and call the tool with the arguments
-	for _, choice := range resp.Choices {
-		if choice.Message.ToolCalls != nil {
-			for _, toolCall := range choice.Message.ToolCalls {
+	for {
+		resp, err := client.Chat.Completions.New(context.Background(),
+			openai.ChatCompletionNewParams{
+				Model:    "anthropic/claude-haiku-4.5",
+				Messages: messages,
+				Tools: []openai.ChatCompletionToolUnionParam{
+					tools.ReadTool,
+				},
+			},
+		)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error while making a call to the llm: %v\n", err)
+			os.Exit(1)
+		}
+		if len(resp.Choices) == 0 {
+			panic("No choices in response")
+		}
+
+		latestResponse := resp.Choices[len(resp.Choices)-1].Message
+		messages = append(messages,latestResponse.ToParam())
+
+		if latestResponse.ToolCalls == nil {
+			// If no tool call, then output the response and break
+			fmt.Fprintln(os.Stdout, latestResponse.Content)
+			break
+		} else {
+			// If there are tool calls, execute them and append the response to the messages
+			for _, toolCall := range latestResponse.ToolCalls {
 				if toolCall.Type == "function" {
 					functionName := toolCall.Function.Name
-					functionArgs := toolCall.Function.Arguments
-					var parsedArgs map[string]string
-					err := json.Unmarshal([]byte(functionArgs), &parsedArgs)
-					if err != nil {
-						fmt.Fprintf(os.Stderr, "error while parsing function args: %v\n", err)
-						os.Exit(1)
-					}
 					if functionName == tools.ReadTool.GetFunction().Name {
-						content, err := tools.ExecuteReadTool(parsedArgs["file_path"])
+						toolMessage, err := tools.ExecuteReadTool(toolCall)
 						if err != nil {
 							fmt.Fprintf(os.Stderr, "error while reading file: %v\n", err)
 							os.Exit(1)
 						}
-						fmt.Fprintln(os.Stdout, string(content))
+						messages = append(messages, toolMessage)
 					}
 				}
 			}
-		} else {
-			fmt.Fprintln(os.Stdout, choice.Message.Content)
 		}
 	}
 
