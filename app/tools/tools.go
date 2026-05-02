@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"os"
+
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
 )
@@ -22,4 +24,12 @@ var ReadTool = openai.ChatCompletionToolUnionParam{
 			},
 		},
 	},
+}
+
+func ExecuteReadTool(filepath string) ([]byte, error) {
+	content, err := os.ReadFile(filepath)
+	if err != nil {
+		return nil, err
+	}
+	return content, nil
 }

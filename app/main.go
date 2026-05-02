@@ -70,8 +70,8 @@ func main() {
 						fmt.Fprintf(os.Stderr, "error while parsing function args: %v\n", err)
 						os.Exit(1)
 					}
-					if functionName == "read_file" {
-						content, err := os.ReadFile(parsedArgs["file_path"])
+					if functionName == tools.ReadTool.GetFunction().Name {
+						content, err := tools.ExecuteReadTool(parsedArgs["file_path"])
 						if err != nil {
 							fmt.Fprintf(os.Stderr, "error while reading file: %v\n", err)
 							os.Exit(1)
