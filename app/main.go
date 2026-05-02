@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -54,6 +55,34 @@ func main() {
 	}
 	if len(resp.Choices) == 0 {
 		panic("No choices in response")
+	}
+
+	// Get the first choice, extract the tool call, and call the tool with the arguments
+	for _, choice := range resp.Choices {
+		if choice.Message.ToolCalls != nil {
+			for _, toolCall := range choice.Message.ToolCalls {
+				if toolCall.Type == "function" {
+					functionName := toolCall.Function.Name
+					functionArgs := toolCall.Function.Arguments
+					var parsedArgs map[string]string
+					err := json.Unmarshal([]byte(functionArgs), &parsedArgs)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "error while parsing function args: %v\n", err)
+						os.Exit(1)
+					}
+					if functionName == "read_file" {
+						content, err := os.ReadFile(parsedArgs["file_path"])
+						if err != nil {
+							fmt.Fprintf(os.Stderr, "error while reading file: %v\n", err)
+							os.Exit(1)
+						}
+						fmt.Fprintln(os.Stdout, string(content))
+					}
+				}
+			}
+		} else {
+			fmt.Fprintln(os.Stdout, choice.Message.Content)
+		}
 	}
 
 	// You can use print statements as follows for debugging, they'll be visible when running tests.
